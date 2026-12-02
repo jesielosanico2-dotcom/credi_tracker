@@ -237,3 +237,10 @@ textarea.field-control { min-height: 68px; resize: vertical; }
   .metric-head { align-items: flex-start; }
   .form-row { grid-template-columns: 1fr; }
 }
+
+body.staff-mode [data-owner-only] { display: none !important; }
+.staff-list { display: grid; gap: 8px; }
+.staff-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 11px; border: 1px solid rgba(137, 167, 239, .16); border-radius: 9px; background: rgba(18, 31, 57, .55); font-size: 11px; }
+.staff-row strong { font-size: 11px; }
+.staff-row small { display: block; color: var(--muted); font-size: 9px; }
+.staff-empty { color: var(--muted); font-size: 10px; }

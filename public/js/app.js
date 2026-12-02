@@ -7,6 +7,7 @@ let activePage = "dashboard";
 let currentCustomerId = null;
 let modalAction = null;
 let noticeTimer = null;
+let accountRole = "owner";
 
 const pageTitles = {
   dashboard: "Dashboard",
@@ -109,7 +110,7 @@ function showAuthScreen(setupRequired, errorMessage = "", setupKeyRequired = fal
         <aside class="auth-promo">
           <div class="promo-register">
             <span class="promo-register-icon" aria-hidden="true">▣</span>
-            <span><strong>BURNICO SARI-SARI Store</strong><small>Owner access only</small></span>
+            <span><strong>BURNICO SARI-SARI Store</strong><small>Owner and staff access</small></span>
             <b>Private</b>
           </div>
           <div class="promo-stats">
@@ -131,7 +132,7 @@ function showAuthScreen(setupRequired, errorMessage = "", setupKeyRequired = fal
             <h1>${setupRequired ? "Create your owner account" : "Welcome back"}</h1>
             <p class="auth-description">${setupRequired
               ? "Set a username and a strong password to protect your store."
-              : "Sign in with your owner account."}</p>
+              : "Sign in with your owner or staff account."}</p>
             ${errorMessage ? `<p class="auth-error" role="alert">${escapeHtml(errorMessage)}</p>` : ""}
             <form id="auth-form" autocomplete="on">
               ${setupRequired && setupKeyRequired ? field("Deployment setup key", "setupKey", "password", {
@@ -140,12 +141,12 @@ function showAuthScreen(setupRequired, errorMessage = "", setupKeyRequired = fal
                 autocomplete: "off",
                 placeholder: "Enter the key configured in Vercel"
               }) : ""}
-              ${field("Owner username", "username", "text", {
+              ${field(setupRequired ? "Owner username" : "Username", "username", "text", {
                 required: true,
                 max: "40",
                 value: username,
                 autocomplete: "username",
-                placeholder: "Enter owner username"
+                placeholder: setupRequired ? "Enter owner username" : "Enter your username"
               })}
               ${field("Password", "password", "password", {
                 required: true,
@@ -318,7 +319,7 @@ function customerRow(customer) {
       <button class="button button-primary button-small" data-action="manage" data-id="${escapeHtml(customer.id)}">Manage</button>
       <button class="button button-secondary button-small" data-action="credit" data-id="${escapeHtml(customer.id)}">Add credit</button>
       <button class="button button-secondary button-small" data-action="payment" data-id="${escapeHtml(customer.id)}">Payment</button>
-      <button class="button button-danger button-small" data-action="delete-customer" data-id="${escapeHtml(customer.id)}" data-name="${escapeHtml(customer.name)}" data-balance="${customer.balance}">Delete</button>
+      <button class="button button-danger button-small" data-action="delete-customer" data-id="${escapeHtml(customer.id)}" data-name="${escapeHtml(customer.name)}" data-balance="${customer.balance}" data-owner-only>Delete</button>
     </span></td>
   </tr>`;
 }
@@ -353,7 +354,7 @@ function transactionRow(transaction) {
     <td>${escapeHtml(transaction.note || "—")}${transaction.voidReason ? `<br><span class="table-muted">Voided: ${escapeHtml(transaction.voidReason)}</span>` : ""}</td>
     <td>${credit ? shortDate(transaction.dueDate) : "—"}</td>
     <td class="${credit ? "amount-credit" : "amount-payment"}">${credit ? "+" : "−"}${money(transaction.amount)}</td>
-    <td>${voided ? "" : `<button class="button button-quiet button-small" data-action="void" data-id="${escapeHtml(transaction.id)}">Void entry</button>`}</td>
+    <td>${voided ? "" : `<button class="button button-quiet button-small" data-action="void" data-id="${escapeHtml(transaction.id)}" data-owner-only>Void entry</button>`}</td>
   </tr>`;
 }
 
@@ -369,11 +370,11 @@ async function renderAccount() {
         <div class="account-title"><h2>${escapeHtml(customer.name)} ${statusPill(customer.status)}</h2>
           <p>${escapeHtml(customer.purok)}${customer.phone ? ` · ${escapeHtml(customer.phone)}` : ""}</p></div>
         <div class="account-actions">
-          <button class="button button-secondary button-small" data-action="edit-customer" data-id="${escapeHtml(customer.id)}">Edit account</button>
+          <button class="button button-secondary button-small" data-action="edit-customer" data-id="${escapeHtml(customer.id)}" data-owner-only>Edit account</button>
           <button class="button button-secondary button-small" data-action="credit" data-id="${escapeHtml(customer.id)}">＋ Add credit</button>
           <button class="button button-secondary button-small" data-action="payment" data-id="${escapeHtml(customer.id)}">Record payment</button>
-          <button class="button ${customer.status === "active" ? "button-danger" : "button-primary"} button-small" data-action="toggle-suspension" data-id="${escapeHtml(customer.id)}">${customer.status === "active" ? "Suspend" : "Reactivate"}</button>
-          <button class="button button-danger button-small" data-action="delete-customer" data-id="${escapeHtml(customer.id)}" data-name="${escapeHtml(customer.name)}" data-balance="${customer.balance}">Delete customer</button>
+          <button class="button ${customer.status === "active" ? "button-danger" : "button-primary"} button-small" data-action="toggle-suspension" data-id="${escapeHtml(customer.id)}" data-owner-only>${customer.status === "active" ? "Suspend" : "Reactivate"}</button>
+          <button class="button button-danger button-small" data-action="delete-customer" data-id="${escapeHtml(customer.id)}" data-name="${escapeHtml(customer.name)}" data-balance="${customer.balance}" data-owner-only>Delete customer</button>
         </div>
       </div>
       <div class="account-metrics">
@@ -399,8 +400,8 @@ async function renderApplications() {
       <span class="status-pill status-due">Pending review</span>
     </div>
     <div class="application-request">Requested credit limit: <strong>${money(application.requestedLimit)}</strong>${application.note ? `<br>${escapeHtml(application.note)}` : ""}</div>
-    <div class="card-actions"><button class="button button-primary button-small" data-action="review-application" data-id="${escapeHtml(application.id)}" data-decision="approve">Approve</button>
-      <button class="button button-danger button-small" data-action="review-application" data-id="${escapeHtml(application.id)}" data-decision="reject">Reject</button></div>
+    <div class="card-actions"><button class="button button-primary button-small" data-action="review-application" data-id="${escapeHtml(application.id)}" data-decision="approve" data-owner-only>Approve</button>
+      <button class="button button-danger button-small" data-action="review-application" data-id="${escapeHtml(application.id)}" data-decision="reject" data-owner-only>Reject</button></div>
   </article>`).join("");
   view.innerHTML = `<section class="panel"><div class="panel-heading"><div><h2>Credit applications</h2><p>New customers need approval before they can get credit.</p></div></div>
     <div class="application-list">${cards || '<div class="empty-state">You’re all caught up. No credit applications are waiting.</div>'}</div></section>`;
@@ -535,6 +536,64 @@ function openVoidModal(transactionId) {
   }, "Void entry");
 }
 
+function openChangePasswordModal() {
+  openModal("Change owner password", `
+    <p class="table-muted">Use at least 12 characters. Signing in again will be required on other devices.</p>
+    ${field("Current password", "currentPassword", "password", { required: true, max: "128", autocomplete: "current-password", placeholder: "Enter your current password" })}
+    ${field("New password", "newPassword", "password", { required: true, minLength: "12", max: "128", autocomplete: "new-password", placeholder: "At least 12 characters" })}
+    ${field("Confirm new password", "confirmPassword", "password", { required: true, minLength: "12", max: "128", autocomplete: "new-password", placeholder: "Enter the new password again" })}`,
+  async (formData) => {
+    const values = Object.fromEntries(formData);
+    if (values.newPassword !== values.confirmPassword) throw new Error("The new passwords do not match.");
+    if (values.newPassword === values.currentPassword) throw new Error("Choose a password different from your current one.");
+    await api("/api/auth/password", {
+      method: "POST",
+      body: JSON.stringify({ currentPassword: values.currentPassword, newPassword: values.newPassword })
+    });
+    showNotice("Password updated. You stay signed in on this device.");
+  }, "Update password");
+}
+
+async function openStaffModal() {
+  const { staff } = await api("/api/staff");
+  const rows = staff.length
+    ? staff.map((item) => `<div class="staff-row">
+        <span><strong>${escapeHtml(item.username)}</strong><small>Added ${shortDate(item.createdAt)}</small></span>
+        <button class="button button-danger button-small" type="button" data-remove-staff="${escapeHtml(item.id)}" data-name="${escapeHtml(item.username)}">Remove</button>
+      </div>`).join("")
+    : '<p class="staff-empty">No staff accounts yet.</p>';
+  openModal("Staff accounts", `
+    <p class="table-muted">Staff can open the dashboard, look up customers, record credit and payments, and submit new customer applications. Only the owner can edit or delete customers, approve or reject applications, void entries, change the owner password, and manage staff.</p>
+    <div class="staff-list">${rows}</div>
+    <p class="table-muted"><strong>Add a staff account</strong></p>
+    ${field("Staff username", "username", "text", { required: true, max: "40", autocomplete: "off", placeholder: "For example: cashier.ana" })}
+    ${field("Password", "password", "password", { required: true, minLength: "12", max: "128", autocomplete: "new-password", placeholder: "At least 12 characters" })}
+    ${field("Confirm password", "confirmPassword", "password", { required: true, minLength: "12", max: "128", autocomplete: "new-password", placeholder: "Enter the password again" })}`,
+  async (formData) => {
+    const values = Object.fromEntries(formData);
+    if (values.password !== values.confirmPassword) throw new Error("The passwords do not match.");
+    const { staff: created } = await api("/api/staff", {
+      method: "POST",
+      body: JSON.stringify({ username: values.username, password: values.password })
+    });
+    showNotice(`Staff account “${created.username}” created. They can sign in with that username and password.`);
+    window.setTimeout(() => openStaffModal().catch((error) => showNotice(error.message, true)), 0);
+  }, "Add staff");
+}
+
+modalFields.addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-remove-staff]");
+  if (!button) return;
+  if (!window.confirm(`Remove the staff account “${button.dataset.name}”? They will be signed out immediately.`)) return;
+  try {
+    await api(`/api/staff/${encodeURIComponent(button.dataset.removeStaff)}`, { method: "DELETE" });
+    showNotice(`Staff account “${button.dataset.name}” removed.`);
+    await openStaffModal();
+  } catch (error) {
+    showNotice(error.message, true);
+  }
+});
+
 modalForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (!modalAction) return;
@@ -560,6 +619,12 @@ document.querySelector("#modal-close").addEventListener("click", closeModal);
 document.querySelector("#modal-cancel").addEventListener("click", closeModal);
 document.querySelector("#quick-add-button").addEventListener("click", () => {
   openEntryModal("credit").catch((error) => showNotice(error.message, true));
+});
+document.querySelector("#change-password-button").addEventListener("click", () => {
+  openChangePasswordModal();
+});
+document.querySelector("#staff-button").addEventListener("click", () => {
+  openStaffModal().catch((error) => showNotice(error.message, true));
 });
 document.querySelector("#sign-out-button").addEventListener("click", async () => {
   const button = document.querySelector("#sign-out-button");
@@ -632,7 +697,11 @@ async function initialize() {
       showAuthScreen(status.setupRequired, "", status.setupKeyRequired);
       return;
     }
+    accountRole = status.role === "staff" ? "staff" : "owner";
+    document.body.classList.toggle("staff-mode", accountRole === "staff");
     document.querySelector("#owner-username").textContent = status.username;
+    document.querySelector("#account-role").textContent = accountRole === "staff" ? "Staff" : "Store owner";
+    document.querySelector("#account-initials").textContent = initials(status.username || "Staff");
     await render();
   } catch {
     showAuthScreen(false, "Could not connect to the server. Check the connection and try again.");

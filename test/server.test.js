@@ -306,6 +306,201 @@ test("owner setup is one time and the next sign-in accepts the password only", a
   });
 });
 
+test("the signed-in owner can change the password with the current password", async () => {
+  await withServer(async (baseUrl, dataFile, request) => {
+    const signedOut = await requestJson(baseUrl, "/api/auth/password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ currentPassword: "secure-test-password-123", newPassword: "replacement-password-456" })
+    });
+    assert.equal(signedOut.status, 401);
+
+    const wrongCurrent = await request("/api/auth/password", {
+      method: "POST",
+      body: JSON.stringify({ currentPassword: "incorrect-password", newPassword: "replacement-password-456" })
+    });
+    assert.equal(wrongCurrent.status, 401);
+    assert.match(wrongCurrent.body.error, /current password is incorrect/i);
+
+    const unchanged = await request("/api/auth/password", {
+      method: "POST",
+      body: JSON.stringify({ currentPassword: "secure-test-password-123", newPassword: "secure-test-password-123" })
+    });
+    assert.equal(unchanged.status, 400);
+
+    const tooShort = await request("/api/auth/password", {
+      method: "POST",
+      body: JSON.stringify({ currentPassword: "secure-test-password-123", newPassword: "short" })
+    });
+    assert.equal(tooShort.status, 400);
+
+    const changed = await request("/api/auth/password", {
+      method: "POST",
+      body: JSON.stringify({ currentPassword: "secure-test-password-123", newPassword: "replacement-password-456" })
+    });
+    assert.equal(changed.status, 200);
+    assert.equal(changed.body.username, "store.owner");
+    assert.match(changed.headers.get("set-cookie"), /HttpOnly/);
+    const replacementCookie = changed.headers.get("set-cookie").split(";")[0];
+
+    const replacementSession = await requestJson(baseUrl, "/api/customers", {
+      headers: { Cookie: replacementCookie }
+    });
+    assert.equal(replacementSession.status, 200);
+
+    const oldPassword = await requestJson(baseUrl, "/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password: "secure-test-password-123" })
+    });
+    assert.equal(oldPassword.status, 401);
+
+    const newPassword = await requestJson(baseUrl, "/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password: "replacement-password-456" })
+    });
+    assert.equal(newPassword.status, 200);
+    assert.equal(newPassword.body.username, "store.owner");
+
+    const data = JSON.parse(await fs.readFile(path.join(path.dirname(dataFile), "auth.json"), "utf8"));
+    assert.equal(JSON.stringify(data).includes("secure-test-password-123"), false);
+    assert.equal(JSON.stringify(data).includes("replacement-password-456"), false);
+    assert.notEqual(data.owner.passwordHash, "replacement-password-456");
+    assert.equal(data.sessions.length, 1);
+  });
+});
+
+test("the owner can add staff accounts that cannot use owner-only actions", async () => {
+  await withServer(async (baseUrl, dataFile, request) => {
+    const created = await request("/api/staff", {
+      method: "POST",
+      body: JSON.stringify({ username: "cashier.ana", password: "staff-password-123" })
+    });
+    assert.equal(created.status, 201);
+    assert.equal(created.body.staff.username, "cashier.ana");
+    assert.ok(created.body.staff.id);
+
+    const listed = await request("/api/staff");
+    assert.deepEqual(listed.body.staff.map((account) => account.username), ["cashier.ana"]);
+
+    const authData = JSON.parse(await fs.readFile(path.join(path.dirname(dataFile), "auth.json"), "utf8"));
+    assert.equal(authData.staff.length, 1);
+    assert.equal(JSON.stringify(authData).includes("staff-password-123"), false);
+
+    const duplicate = await request("/api/staff", {
+      method: "POST",
+      body: JSON.stringify({ username: "CASHIER.ANA", password: "staff-password-456" })
+    });
+    assert.equal(duplicate.status, 409);
+    const ownerName = await request("/api/staff", {
+      method: "POST",
+      body: JSON.stringify({ username: "store.owner", password: "staff-password-456" })
+    });
+    assert.equal(ownerName.status, 409);
+
+    const login = await requestJson(baseUrl, "/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "cashier.ana", password: "staff-password-123" })
+    });
+    assert.equal(login.status, 200);
+    assert.equal(login.body.username, "cashier.ana");
+    const staffCookie = login.headers.get("set-cookie").split(";")[0];
+    const staffRequest = (route, options = {}) => requestJson(baseUrl, route, {
+      ...options,
+      headers: { ...options.headers, Cookie: staffCookie }
+    });
+
+    const staffStatus = await staffRequest("/api/auth/status");
+    assert.equal(staffStatus.body.role, "staff");
+    assert.equal(staffStatus.body.authenticated, true);
+
+    assert.equal((await staffRequest("/api/dashboard")).status, 200);
+    assert.equal((await staffRequest("/api/customers")).status, 200);
+    const payment = await staffRequest("/api/transactions", {
+      method: "POST",
+      body: JSON.stringify({ customerId: "cus-maria-santos", type: "payment", amount: 50, date: dateAfter(0) })
+    });
+    assert.equal(payment.status, 201);
+    const application = await staffRequest("/api/customers", {
+      method: "POST",
+      body: JSON.stringify({ name: "Staff Request", phone: "", purok: "Purok 6", creditLimit: 200 })
+    });
+    assert.equal(application.status, 201);
+
+    const editCustomer = await staffRequest("/api/customers/cus-maria-santos", {
+      method: "PATCH",
+      body: JSON.stringify({ name: "Renamed" })
+    });
+    assert.equal(editCustomer.status, 403);
+    assert.match(editCustomer.body.error, /owner/i);
+    assert.equal((await staffRequest("/api/customers/cus-maria-santos", { method: "DELETE" })).status, 403);
+    assert.equal((await staffRequest("/api/applications/app-pedro-reyes/review", {
+      method: "POST",
+      body: JSON.stringify({ decision: "approve" })
+    })).status, 403);
+    assert.equal((await staffRequest("/api/transactions/txn-maria-first-credit/void", {
+      method: "POST",
+      body: JSON.stringify({ reason: "Staff attempt" })
+    })).status, 403);
+    assert.equal((await staffRequest("/api/auth/password", {
+      method: "POST",
+      body: JSON.stringify({ currentPassword: "staff-password-123", newPassword: "another-password-123" })
+    })).status, 403);
+    assert.equal((await staffRequest("/api/staff")).status, 403);
+    assert.equal((await staffRequest("/api/staff", {
+      method: "POST",
+      body: JSON.stringify({ username: "cashier.two", password: "staff-password-456" })
+    })).status, 403);
+
+    const ownerEdit = await request("/api/customers/cus-maria-santos", {
+      method: "PATCH",
+      body: JSON.stringify({ status: "suspended" })
+    });
+    assert.equal(ownerEdit.status, 200);
+    assert.equal(ownerEdit.body.customer.status, "Suspended");
+  });
+});
+
+test("removing a staff account signs that staff member out without affecting the owner", async () => {
+  await withServer(async (baseUrl, dataFile, request) => {
+    const created = await request("/api/staff", {
+      method: "POST",
+      body: JSON.stringify({ username: "cashier.ana", password: "staff-password-123" })
+    });
+    const login = await requestJson(baseUrl, "/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "cashier.ana", password: "staff-password-123" })
+    });
+    assert.equal(login.status, 200);
+    const staffCookie = login.headers.get("set-cookie").split(";")[0];
+
+    const ownerStillSignedIn = await request("/api/customers");
+    assert.equal(ownerStillSignedIn.status, 200);
+
+    const removed = await request(`/api/staff/${created.body.staff.id}`, { method: "DELETE" });
+    assert.equal(removed.status, 200);
+    assert.equal(removed.body.staff.username, "cashier.ana");
+
+    const revoked = await requestJson(baseUrl, "/api/customers", { headers: { Cookie: staffCookie } });
+    assert.equal(revoked.status, 401);
+
+    const emptyList = await request("/api/staff");
+    assert.deepEqual(emptyList.body.staff, []);
+    const reused = await request("/api/staff", {
+      method: "POST",
+      body: JSON.stringify({ username: "cashier.ana", password: "staff-password-789" })
+    });
+    assert.equal(reused.status, 201);
+
+    const authData = JSON.parse(await fs.readFile(path.join(path.dirname(dataFile), "auth.json"), "utf8"));
+    assert.equal(JSON.stringify(authData).includes("staff-password-123"), false);
+    assert.equal(authData.sessions.some((session) => session.role === "staff"), false);
+  });
+});
+
 test("production owner setup requires the deployment key", async () => {
   const previousNodeEnv = process.env.NODE_ENV;
   const previousSetupKey = process.env.OWNER_SETUP_KEY;

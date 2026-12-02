@@ -236,6 +236,7 @@ function createApp(options = {}) {
         ...account,
         authenticated: Boolean(session),
         username: session?.username,
+        role: session?.role,
         setupKeyRequired
       });
       return;
@@ -291,6 +292,37 @@ function createApp(options = {}) {
     const session = await auth.validate(request);
     if (!session) throw new HttpError(401, "Please sign in to continue.");
     if (!["GET", "HEAD"].includes(method)) verifySameOrigin(request);
+    const ownerOnly = () => {
+      if (session.role !== "owner") throw new HttpError(403, "Only the store owner can do this.");
+    };
+
+    if (route === "/api/auth/password" && method === "POST") {
+      ownerOnly();
+      const body = await readJson(request);
+      const updatedSession = await auth.changePassword(body.currentPassword, body.newPassword);
+      response.setHeader("Set-Cookie", sessionCookie(updatedSession.token, secureCookie));
+      sendJson(response, 200, { username: updatedSession.username });
+      return;
+    }
+
+    if (route === "/api/staff" && method === "GET") {
+      ownerOnly();
+      sendJson(response, 200, { staff: await auth.listStaff() });
+      return;
+    }
+    if (route === "/api/staff" && method === "POST") {
+      ownerOnly();
+      const body = await readJson(request);
+      const staff = await auth.createStaff(body.username, body.password);
+      sendJson(response, 201, { staff });
+      return;
+    }
+    const staffMatch = route.match(/^\/api\/staff\/([^/]+)$/);
+    if (staffMatch && method === "DELETE") {
+      ownerOnly();
+      sendJson(response, 200, { staff: await auth.deleteStaff(staffMatch[1]) });
+      return;
+    }
 
     const data = await store.read();
     if (route === "/api/dashboard" && method === "GET") {
@@ -324,6 +356,7 @@ function createApp(options = {}) {
       return;
     }
     if (customerMatch && method === "DELETE") {
+      ownerOnly();
       const deletedCustomer = await store.update((current) => {
         const customer = findCustomer(current, customerMatch[1]);
         current.customers = current.customers.filter((item) => item.id !== customer.id);
@@ -335,6 +368,7 @@ function createApp(options = {}) {
       return;
     }
     if (customerMatch && method === "PATCH") {
+      ownerOnly();
       const body = await readJson(request);
       const result = await store.update((current) => {
         const customer = findCustomer(current, customerMatch[1]);
@@ -421,6 +455,7 @@ function createApp(options = {}) {
 
     const reviewMatch = route.match(/^\/api\/applications\/([^/]+)\/review$/);
     if (reviewMatch && method === "POST") {
+      ownerOnly();
       const body = await readJson(request);
       if (!["approve", "reject"].includes(body.decision)) throw new HttpError(400, "Decision must be approve or reject.");
       const result = await store.update((current) => {
@@ -453,6 +488,7 @@ function createApp(options = {}) {
 
     const voidMatch = route.match(/^\/api\/transactions\/([^/]+)\/void$/);
     if (voidMatch && method === "POST") {
+      ownerOnly();
       const body = await readJson(request);
       const reason = requireText(body.reason, "Reason", 240);
       const result = await store.update((current) => {

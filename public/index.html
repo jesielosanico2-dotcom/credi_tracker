@@ -24,8 +24,8 @@
           <button class="nav-link" data-page="overdue"><span class="nav-icon">◷</span>Overdue</button>
         </nav>
         <div class="sidebar-bottom">
-          <span class="owner-avatar">AN</span>
-          <span><strong>Store owner</strong><small id="owner-username">Signed in</small></span>
+          <span class="owner-avatar" id="account-initials">AN</span>
+          <span><strong id="account-role">Store owner</strong><small id="owner-username">Signed in</small></span>
           <span class="online-dot" title="Connected"></span>
         </div>
       </aside>
@@ -38,6 +38,8 @@
           </div>
           <div class="topbar-actions">
             <span class="connection-state"><span class="online-dot"></span> All changes saved</span>
+            <button class="button button-quiet button-small" id="staff-button" type="button" data-owner-only>Staff</button>
+            <button class="button button-quiet button-small" id="change-password-button" type="button" data-owner-only>Change password</button>
             <button class="button button-quiet button-small" id="sign-out-button" type="button">Sign out</button>
             <button class="button button-primary" id="quick-add-button"><span aria-hidden="true">＋</span> Record entry</button>
           </div>

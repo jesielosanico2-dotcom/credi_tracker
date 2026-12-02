@@ -26,6 +26,8 @@ The login page alone is not the full app: `/api/...` needs the Worker, and the W
    npm run cf:d1:migrate
    ```
 
+   If the database was migrated before staff accounts existed, run this again: it applies `migrations/d1/0002_staff_accounts.sql` and leaves existing records alone.
+
 4. Set a private one-time owner setup key. Wrangler will prompt for its value:
 
    ```powershell
@@ -41,6 +43,8 @@ The login page alone is not the full app: `/api/...` needs the Worker, and the W
 
    Open the `*.workers.dev` address Wrangler reports. On first launch, enter the setup key and create the owner account.
    To reset the hosted owner password later, run `npm run owner:reset-password:cloud` from the project folder. Wrangler must be logged in; the new password is entered through a hidden terminal prompt, and existing sessions are signed out.
+   To set a new hosted owner username and password (or create the hosted owner account from the command line), run `npm run owner:set-account:cloud`. Press Enter at the username prompt to keep the current username; the new password is entered through a hidden prompt and existing sessions are signed out. Customer and transaction data are not changed.
+   Signed in as the owner, use **Staff** in the top bar to add or remove staff accounts. Staff can open the dashboard, look up customers, record credit and payments, and submit new customer applications; only the owner can edit or delete customers, approve or reject applications, void entries, change the owner password, and manage staff. Staff can sign in with their own username and password at the same sign-in screen.
 6. To copy current XAMPP records, first export them:
 
    ```powershell
@@ -60,7 +64,7 @@ npm run cf:dev -- --var OWNER_SETUP_KEY:local-only-test-key
 ## Run locally with XAMPP
 
 1. Start **MySQL** in the XAMPP Control Panel.
-2. In phpMyAdmin, import `credit_tracker.sql`.
+2. In phpMyAdmin, import `credit_tracker.sql`. The script uses `CREATE TABLE IF NOT EXISTS`, so re-importing an older database adds the `staff_accounts` and `staff_sessions` tables without touching existing records.
 3. Copy `.env.example` to `.env` and adjust MySQL settings if needed. The default is `127.0.0.1:3306`, user `root`, blank password.
 4. Run:
 
@@ -80,7 +84,8 @@ For development with automatic restart, use `npm run dev`. If the app is already
 - New-customer and credit-limit applications that require owner review.
 - Credit-limit checks, account suspension/reactivation, credits, payments, and audited transaction voids.
 - Overdue account list, overdue-day counts, and copyable reminder messages.
-- Owner setup, sign-in, sign-out, password hashing, secure session cookies, and setup-key protection for Cloudflare.
+- Owner setup, sign-in, sign-out, in-app owner password change (current password required), password hashing, secure session cookies, and setup-key protection for Cloudflare.
+- Staff accounts with limited access: staff can view the store, record credit and payments, and submit customer applications, while customer edits and deletions, application decisions, voids, password changes, and staff management stay owner-only. Each account has its own session, so removing a staff account signs that person out without affecting the owner.
 - JSON export/import for data transfer and backup.
 
 ## Project layout

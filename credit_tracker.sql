@@ -31,6 +31,25 @@ CREATE TABLE IF NOT EXISTS owner_sessions (
   INDEX idx_sessions_expiry (expires_at)
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS staff_accounts (
+  id CHAR(32) NOT NULL PRIMARY KEY,
+  username VARCHAR(40) NOT NULL UNIQUE,
+  password_salt CHAR(32) NOT NULL,
+  password_hash CHAR(128) NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS staff_sessions (
+  token_hash CHAR(64) NOT NULL PRIMARY KEY,
+  staff_id CHAR(32) NOT NULL,
+  created_at DATETIME NOT NULL,
+  expires_at DATETIME NOT NULL,
+  CONSTRAINT fk_staff_sessions_account
+    FOREIGN KEY (staff_id) REFERENCES staff_accounts(id)
+    ON DELETE CASCADE,
+  INDEX idx_staff_sessions_expiry (expires_at)
+) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS customers (
   id VARCHAR(36) NOT NULL PRIMARY KEY,
   name VARCHAR(80) NOT NULL,
